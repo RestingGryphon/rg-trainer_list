@@ -2,6 +2,13 @@
 
 See which **class spell upgrades** and **profession upgrades** are waiting for you at a trainer — without running back to town first.
 
+
+## Screenshots
+
+| Class Spells | Professions |
+| :---: | :---: |
+| ![Class Spells](assets/class-spells.png) | ![Professions](assets/professions.png) |
+
 ## Features
 
 - **Class Spells tab:** shows unlearned spells available right now (plus upcoming levels) for all 9 Classic classes, automatically skipping spells and ranks you already know.
