@@ -22,7 +22,7 @@ local DEFAULT_CHAT_FRAME = DEFAULT_CHAT_FRAME
 local issecretvalue = issecretvalue
 
 ns.ADDON_NAME = ADDON_NAME
-ns.VERSION = "0.2.3"
+ns.VERSION = "0.2.4"
 ns.PRINT_PREFIX = "|cff6bd9ff[WoW Trainer List]|r "
 
 ns.DEFAULTS = {
@@ -354,7 +354,6 @@ evFrame:RegisterEvent("PLAYER_LOGIN")
 evFrame:RegisterEvent("PLAYER_LEVEL_UP")
 evFrame:RegisterEvent("SKILL_LINES_CHANGED")
 evFrame:RegisterEvent("SPELLS_CHANGED")
-evFrame:RegisterEvent("LEARNED_SPELL_IN_TAB")
 evFrame:RegisterEvent("TRAINER_SHOW")
 evFrame:RegisterEvent("TRAINER_UPDATE")
 evFrame:SetScript("OnEvent", function(_, event, arg1)
@@ -381,7 +380,7 @@ evFrame:SetScript("OnEvent", function(_, event, arg1)
         if ns.Window and ns.Window.Refresh then
             ns.Window.Refresh()
         end
-    elseif event == "SKILL_LINES_CHANGED" or event == "SPELLS_CHANGED" or event == "LEARNED_SPELL_IN_TAB" then
+    elseif event == "SKILL_LINES_CHANGED" or event == "SPELLS_CHANGED" then
         if ns.Window and ns.Window.Refresh then
             ns.Window.Refresh()
         end
