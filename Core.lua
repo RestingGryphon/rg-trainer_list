@@ -14,11 +14,15 @@ local string_match = string.match
 local CreateFrame = CreateFrame
 local UnitLevel = UnitLevel
 local UnitClass = UnitClass
+local UnitFactionGroup = UnitFactionGroup
+local C_Map = C_Map
+local GetRealZoneText = GetRealZoneText
+local GetZoneText = GetZoneText
 local DEFAULT_CHAT_FRAME = DEFAULT_CHAT_FRAME
 local issecretvalue = issecretvalue
 
 ns.ADDON_NAME = ADDON_NAME
-ns.VERSION = "0.1.0"
+ns.VERSION = "0.2.0"
 ns.PRINT_PREFIX = "|cff6bd9ff[WoW Trainer List]|r "
 
 ns.DEFAULTS = {
@@ -48,6 +52,93 @@ function ns.Print(msg)
     if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
         DEFAULT_CHAT_FRAME:AddMessage(ns.PRINT_PREFIX .. tostring(msg))
     end
+end
+
+-- Approximate Classic Era spell training cost when a trainer hasn't been visited yet.
+function ns.EstimateSpellCost(level)
+    level = ns.SafeNumber(level) or 1
+    if level <= 2 then return 10
+    elseif level <= 6 then return 100
+    elseif level <= 10 then return 200
+    elseif level <= 14 then return 600
+    elseif level <= 18 then return 1200
+    elseif level <= 22 then return 2500
+    elseif level <= 28 then return 4500
+    elseif level <= 34 then return 8000
+    elseif level <= 40 then return 14000
+    elseif level <= 48 then return 22000
+    elseif level <= 54 then return 30000
+    else return 40000
+    end
+end
+
+function ns.FindZoneMapID(zoneName)
+    if not zoneName or not C_Map or not C_Map.GetMapChildrenInfo then return nil end
+    local target = string_lower(zoneName)
+    for _, root in ipairs({ 947, 1414, 1415 }) do
+        local ok, kids = pcall(C_Map.GetMapChildrenInfo, root, nil, true)
+        if ok and type(kids) == "table" then
+            for i = 1, #kids do
+                local info = kids[i]
+                if type(info) == "table" then
+                    local nm = ns.SafeString(info.name)
+                    if nm and string_lower(nm) == target then
+                        return ns.SafeNumber(info.mapID)
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+function ns.GetNearestTrainer(key)
+    local list = ns.TRAINERS and ns.TRAINERS[key]
+    if not list or #list == 0 then return nil end
+    local faction = "A"
+    if UnitFactionGroup then
+        local ok, f = pcall(UnitFactionGroup, "player")
+        if ok and ns.SafeString(f) == "Horde" then faction = "H" end
+    end
+    local curZone = ""
+    if GetRealZoneText then
+        local ok, z = pcall(GetRealZoneText)
+        if ok then curZone = string_lower(ns.SafeString(z) or "") end
+    end
+    if curZone == "" and GetZoneText then
+        local ok, z = pcall(GetZoneText)
+        if ok then curZone = string_lower(ns.SafeString(z) or "") end
+    end
+
+    local firstForFaction = nil
+    for i = 1, #list do
+        local t = list[i]
+        if t[1] == faction then
+            if not firstForFaction then firstForFaction = t end
+            if curZone ~= "" and string_lower(t[2]) == curZone then
+                return { zone = t[2], name = t[3], x = t[4], y = t[5] }
+            end
+        end
+    end
+    if firstForFaction then
+        return { zone = firstForFaction[2], name = firstForFaction[3], x = firstForFaction[4], y = firstForFaction[5] }
+    end
+    return nil
+end
+
+function ns.SetTrainerWaypoint(trainer)
+    if not trainer then return end
+    local api = _G.WoWWaypointsAPI
+    if type(api) ~= "table" or type(api.SetWaypoint) ~= "function" then
+        ns.Print(string_format("Trainer: %s — %s (%.1f, %.1f) (install wow-waypoints for arrow)", trainer.name, trainer.zone, trainer.x, trainer.y))
+        return
+    end
+    local mapID = ns.FindZoneMapID(trainer.zone)
+    if not mapID then
+        ns.Print("Could not resolve map for zone: " .. tostring(trainer.zone))
+        return
+    end
+    api.SetWaypoint(mapID, trainer.x, trainer.y, trainer.name, 0.42, 0.85, 1.0)
 end
 
 function ns.FormatMoney(copper)

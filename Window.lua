@@ -18,6 +18,7 @@ local spellsTab = nil
 local profsTab = nil
 local scrollChild = nil
 local rows = {}
+local goButtons = {}
 
 local function GetRow(index)
     local fs = rows[index]
@@ -29,6 +30,37 @@ local function GetRow(index)
     fs:SetWordWrap(false)
     rows[index] = fs
     return fs
+end
+
+local function GetGoButton(index)
+    local btn = goButtons[index]
+    if btn then return btn end
+    local tmpl = BackdropTemplateMixin and "BackdropTemplate" or nil
+    btn = CreateFrame("Button", nil, scrollChild, tmpl)
+    btn:SetSize(34, 15)
+    if btn.SetBackdrop then
+        btn:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+        btn:SetBackdropColor(0.14, 0.28, 0.18, 0.95)
+        btn:SetBackdropBorderColor(0.35, 0.88, 0.50, 0.9)
+    end
+    local lbl = btn:CreateFontString(nil, "OVERLAY")
+    lbl:SetFont("Fonts\\FRIZQT__.TTF", 9, "OUTLINE")
+    lbl:SetPoint("CENTER")
+    lbl:SetTextColor(0.60, 1.0, 0.72, 1)
+    lbl:SetText("Go")
+    btn:SetScript("OnClick", function(self)
+        if self.trainer and ns.SetTrainerWaypoint then
+            ns.SetTrainerWaypoint(self.trainer)
+        end
+    end)
+    goButtons[index] = btn
+    return btn
+end
+
+local function HideGoButtons(fromIdx)
+    for i = fromIdx, #goButtons do
+        goButtons[i]:Hide()
+    end
 end
 
 local function HideRows(fromIdx)
@@ -82,9 +114,19 @@ local function BuildSpellsView()
         end
     end
 
-    local idx, y = 0, -6
-    local srcLabel = fromLive and "live trainer data" or "built-in catalog — visit a trainer for exact costs"
+    local idx, y, gIdx = 0, -6, 0
+    local srcLabel = fromLive and "live costs" or "~est. costs (visit trainer for exact)"
     idx, y = AddLine(idx, y, string_format("%s (Lv %d) — %s", className, playerLvl, srcLabel), 0.72, 0.78, 0.86, 10)
+    local nearest = ns.GetNearestTrainer and ns.GetNearestTrainer(classFile)
+    if nearest then
+        idx, y = AddLine(idx, y, string_format("Nearest: %s (%s %.1f, %.1f)", nearest.name, nearest.zone, nearest.x, nearest.y), 0.45, 0.88, 0.98, 10)
+        gIdx = gIdx + 1
+        local gb = GetGoButton(gIdx)
+        gb.trainer = nearest
+        gb:ClearAllPoints()
+        gb:SetPoint("TOPRIGHT", scrollChild, "TOPRIGHT", -4, y + 15)
+        gb:Show()
+    end
     y = y - 4
 
     idx, y = AddLine(idx, y, string_format("Available Now (Lv <= %d)  [%d]", playerLvl, #avail), 0.35, 0.92, 0.56, 12)
@@ -94,7 +136,9 @@ local function BuildSpellsView()
         for i = #avail, 1, -1 do
             local s = avail[i]
             local rankStr = (s.rank ~= "") and (" (" .. s.rank .. ")") or ""
-            local costStr = (s.cost and s.cost > 0) and ("  " .. ns.FormatMoney(s.cost)) or ""
+            local costVal = (s.cost and s.cost > 0) and s.cost or (ns.EstimateSpellCost and ns.EstimateSpellCost(s.level) or 0)
+            local costPrefix = (s.cost and s.cost > 0) and "  " or "  ~"
+            local costStr = (costVal > 0) and (costPrefix .. ns.FormatMoney(costVal)) or ""
             idx, y = AddLine(idx, y, string_format("  [Lv %d] %s%s%s", s.level, s.name, rankStr, costStr), 0.96, 0.96, 0.96, 11)
         end
     end
@@ -107,19 +151,24 @@ local function BuildSpellsView()
         for i = 1, #upcoming do
             local s = upcoming[i]
             local rankStr = (s.rank ~= "") and (" (" .. s.rank .. ")") or ""
-            idx, y = AddLine(idx, y, string_format("  [Lv %d] %s%s", s.level, s.name, rankStr), 0.84, 0.84, 0.84, 11)
+            local costVal = (s.cost and s.cost > 0) and s.cost or (ns.EstimateSpellCost and ns.EstimateSpellCost(s.level) or 0)
+            local costPrefix = (s.cost and s.cost > 0) and "  " or "  ~"
+            local costStr = (costVal > 0) and (costPrefix .. ns.FormatMoney(costVal)) or ""
+            idx, y = AddLine(idx, y, string_format("  [Lv %d] %s%s%s", s.level, s.name, rankStr, costStr), 0.84, 0.84, 0.84, 11)
         end
     end
 
     HideRows(idx + 1)
+    HideGoButtons(gIdx + 1)
     scrollChild:SetHeight(math_max(280, -y + 12))
 end
 
 local function BuildProfsView()
     local profs = (ns.Scanner and ns.Scanner.GetPlayerProfessions and ns.Scanner.GetPlayerProfessions()) or {}
-    local idx, y = 0, -6
+    local idx, y, gIdx = 0, -6, 0
 
     if #profs == 0 then
+        HideGoButtons(1)
         idx, y = AddLine(idx, y, "No professions or secondary skills learned yet.", 0.72, 0.72, 0.72, 11)
         HideRows(idx + 1)
         scrollChild:SetHeight(280)
@@ -129,6 +178,16 @@ local function BuildProfsView()
     for i = 1, #profs do
         local p = profs[i]
         idx, y = AddLine(idx, y, string_format("%s  (%d / %d)", p.name, p.rank, p.maxRank), 0.45, 0.85, 1.0, 12)
+        local nearest = ns.GetNearestTrainer and ns.GetNearestTrainer(p.name)
+        if nearest then
+            gIdx = gIdx + 1
+            local gb = GetGoButton(gIdx)
+            gb.trainer = nearest
+            gb:ClearAllPoints()
+            gb:SetPoint("TOPRIGHT", scrollChild, "TOPRIGHT", -4, y + 16)
+            gb:Show()
+            idx, y = AddLine(idx, y, string_format("  Trainer: %s (%s %.1f, %.1f)", nearest.name, nearest.zone, nearest.x, nearest.y), 0.62, 0.78, 0.86, 10)
+        end
 
         -- Check profession tier upgrade eligibility.
         local tiers = ns.PROFESSION_TIERS or {}
@@ -164,6 +223,7 @@ local function BuildProfsView()
     end
 
     HideRows(idx + 1)
+    HideGoButtons(gIdx + 1)
     scrollChild:SetHeight(math_max(280, -y + 12))
 end
 
