@@ -22,7 +22,7 @@ local DEFAULT_CHAT_FRAME = DEFAULT_CHAT_FRAME
 local issecretvalue = issecretvalue
 
 ns.ADDON_NAME = ADDON_NAME
-ns.VERSION = "0.2.1"
+ns.VERSION = "0.2.2"
 ns.PRINT_PREFIX = "|cff6bd9ff[WoW Trainer List]|r "
 
 ns.DEFAULTS = {
@@ -31,7 +31,8 @@ ns.DEFAULTS = {
     x = 0,
     y = 40,
     activeTab = "spells",
-    showUpcoming = 4, -- show spells up to +N levels ahead
+    showUpcoming = 4,
+    minimapAngle = 220, -- show spells up to +N levels ahead
 }
 
 function ns.IsSecret(value)
@@ -275,6 +276,9 @@ evFrame:SetScript("OnEvent", function(_, event, arg1)
         if not ns.db then ns.InitDB() end
         if ns.Window and ns.Window.Init then
             ns.Window.Init()
+        end
+        if ns.MinimapButton and ns.MinimapButton.Init then
+            ns.MinimapButton.Init()
         end
     elseif event == "PLAYER_LEVEL_UP" then
         local newLvl = ns.SafeNumber(arg1) or 0
