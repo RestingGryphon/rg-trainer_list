@@ -103,14 +103,18 @@ local function BuildSpellsView()
         end
     end
 
+    local knownMap = ns.BuildKnownSpellMap and ns.BuildKnownSpellMap() or nil
     local avail = {}
     local upcoming = {}
     for i = 1, #source do
         local s = source[i]
-        if s.level <= playerLvl then
-            avail[#avail + 1] = s
-        elseif s.level <= upcomingMax then
-            upcoming[#upcoming + 1] = s
+        local alreadyKnown = knownMap and ns.IsSpellKnownInMap(knownMap, s.name, s.rank)
+        if not alreadyKnown then
+            if s.level <= playerLvl then
+                avail[#avail + 1] = s
+            elseif s.level <= upcomingMax then
+                upcoming[#upcoming + 1] = s
+            end
         end
     end
 

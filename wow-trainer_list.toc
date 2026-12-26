@@ -2,7 +2,7 @@
 ## Title: WoW Trainer List
 ## Notes: Shows available class spell upgrades by level and profession trainer upgrades/rank thresholds for WoW Classic Forever.
 ## Author: GreenBrickSoftware
-## Version: 0.2.2
+## Version: 0.2.3
 ## IconTexture: Interface\Icons\INV_Misc_Book_11
 ## X-License: MIT
 ## SavedVariables: WoWTrainerListDB

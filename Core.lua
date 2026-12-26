@@ -22,7 +22,7 @@ local DEFAULT_CHAT_FRAME = DEFAULT_CHAT_FRAME
 local issecretvalue = issecretvalue
 
 ns.ADDON_NAME = ADDON_NAME
-ns.VERSION = "0.2.2"
+ns.VERSION = "0.2.3"
 ns.PRINT_PREFIX = "|cff6bd9ff[WoW Trainer List]|r "
 
 ns.DEFAULTS = {
@@ -175,6 +175,94 @@ function ns.SetTrainerWaypoint(trainer)
     api.SetWaypoint(mapID, trainer.x, trainer.y, trainer.name, 0.42, 0.85, 1.0)
 end
 
+local function ParseRankNumber(rankStr)
+    if not rankStr or rankStr == "" then return nil end
+    local n = string_match(string_lower(rankStr), "rank%s*(%d+)")
+    return n and tonumber(n) or nil
+end
+
+-- Scans player's spellbook (12.x C_SpellBook with Classic fallback) and returns
+-- a table: [lowerSpellName] = { maxRank = number, exact = { [lowerRank] = true }, any = true }
+function ns.BuildKnownSpellMap()
+    local known = {}
+    local function add(name, subName)
+        name = ns.SafeString(name)
+        if not name or name == "" then return end
+        local key = string_lower(name)
+        local entry = known[key]
+        if not entry then
+            entry = { maxRank = 0, exact = {}, any = true }
+            known[key] = entry
+        end
+        local sub = ns.SafeString(subName) or ""
+        local subKey = string_lower(sub)
+        if subKey ~= "" then
+            entry.exact[subKey] = true
+            local rn = ParseRankNumber(subKey)
+            if rn and rn > entry.maxRank then
+                entry.maxRank = rn
+            end
+        end
+    end
+
+    if C_SpellBook and C_SpellBook.GetNumSpellBookSkillLines and C_SpellBook.GetSpellBookSkillLineInfo and C_SpellBook.GetSpellBookItemName then
+        local bank = (Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player) or 0
+        local okN, numLines = pcall(C_SpellBook.GetNumSpellBookSkillLines)
+        if okN then
+            numLines = ns.SafeNumber(numLines) or 0
+            for i = 1, numLines do
+                local okL, info = pcall(C_SpellBook.GetSpellBookSkillLineInfo, i)
+                if okL and type(info) == "table" and not info.isGuild then
+                    local offset = ns.SafeNumber(info.itemIndexOffset) or 0
+                    local count = ns.SafeNumber(info.numSpellBookItems) or 0
+                    for slot = offset + 1, offset + count do
+                        local okS, name, subName = pcall(C_SpellBook.GetSpellBookItemName, slot, bank)
+                        if okS then
+                            add(name, subName)
+                        end
+                    end
+                end
+            end
+        end
+    elseif GetNumSpellTabs and GetSpellTabInfo and GetSpellBookItemName then
+        local bookType = BOOKTYPE_SPELL or "spell"
+        local okT, numTabs = pcall(GetNumSpellTabs)
+        if okT then
+            numTabs = ns.SafeNumber(numTabs) or 0
+            for i = 1, numTabs do
+                local okI, _, _, offset, numSlots = pcall(GetSpellTabInfo, i)
+                if okI then
+                    offset = ns.SafeNumber(offset) or 0
+                    numSlots = ns.SafeNumber(numSlots) or 0
+                    for slot = offset + 1, offset + numSlots do
+                        local okS, name, subName = pcall(GetSpellBookItemName, slot, bookType)
+                        if okS then
+                            add(name, subName)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return known
+end
+
+function ns.IsSpellKnownInMap(knownMap, spellName, rankStr)
+    if not knownMap or not spellName then return false end
+    local entry = knownMap[string_lower(spellName)]
+    if not entry then return false end
+    local reqRank = ParseRankNumber(rankStr)
+    if reqRank then
+        -- Already know this rank or a higher rank!
+        if entry.maxRank >= reqRank then
+            return true
+        end
+        return entry.exact[string_lower(rankStr)] == true
+    end
+    -- No rank specified (passive/utility spell like Bloodrage, Tame Beast, Summon Voidwalker).
+    return entry.any == true
+end
+
 function ns.FormatMoney(copper)
     copper = ns.SafeNumber(copper)
     if not copper or copper <= 0 then
@@ -265,6 +353,8 @@ evFrame:RegisterEvent("ADDON_LOADED")
 evFrame:RegisterEvent("PLAYER_LOGIN")
 evFrame:RegisterEvent("PLAYER_LEVEL_UP")
 evFrame:RegisterEvent("SKILL_LINES_CHANGED")
+evFrame:RegisterEvent("SPELLS_CHANGED")
+evFrame:RegisterEvent("LEARNED_SPELL_IN_TAB")
 evFrame:RegisterEvent("TRAINER_SHOW")
 evFrame:RegisterEvent("TRAINER_UPDATE")
 evFrame:SetScript("OnEvent", function(_, event, arg1)
@@ -291,7 +381,7 @@ evFrame:SetScript("OnEvent", function(_, event, arg1)
         if ns.Window and ns.Window.Refresh then
             ns.Window.Refresh()
         end
-    elseif event == "SKILL_LINES_CHANGED" then
+    elseif event == "SKILL_LINES_CHANGED" or event == "SPELLS_CHANGED" or event == "LEARNED_SPELL_IN_TAB" then
         if ns.Window and ns.Window.Refresh then
             ns.Window.Refresh()
         end

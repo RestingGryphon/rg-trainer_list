@@ -47,11 +47,14 @@ local function CountAvailableSpells()
     local classFile, _, lvl = ns.GetPlayerClassAndLevel()
     local trained = ns.db and ns.db.trainedClassSpells and ns.db.trainedClassSpells[classFile]
     local list = (trained and #trained > 0) and trained or (ns.CLASS_SPELLS and ns.CLASS_SPELLS[classFile]) or {}
+    local knownMap = ns.BuildKnownSpellMap and ns.BuildKnownSpellMap() or nil
     local count = 0
     for i = 1, #list do
         local e = list[i]
         local reqLvl = e.level or e[1] or 999
-        if reqLvl <= lvl then
+        local sName = e.name or e[2]
+        local sRank = e.rank or e[3] or ""
+        if reqLvl <= lvl and not (knownMap and ns.IsSpellKnownInMap(knownMap, sName, sRank)) then
             count = count + 1
         end
     end
