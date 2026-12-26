@@ -24,7 +24,7 @@ ns.TRAINERS = {
     },
     PRIEST = {
         { "H", "Tirisfal Glades", "Dark Cleric Duesten", 31.1, 66.0 },
-        { "H", "Durotar", "Ken\x27jai", 42.4, 68.8 },
+        { "H", "Durotar", "Ken'jai", 42.4, 68.8 },
         { "A", "Elwynn Forest", "Priestess Anetta", 49.8, 39.5 },
         { "A", "Dun Morogh", "Branstock Khalder", 28.6, 66.4 },
         { "A", "Teldrassil", "Shanda", 59.2, 40.4 },
@@ -40,7 +40,7 @@ ns.TRAINERS = {
     },
     MAGE = {
         { "H", "Tirisfal Glades", "Isabella", 30.9, 66.1 },
-        { "H", "Durotar", "Mai\x27ah", 42.5, 69.0 },
+        { "H", "Durotar", "Mai'ah", 42.5, 69.0 },
         { "A", "Elwynn Forest", "Khelden Bremen", 49.7, 39.4 },
         { "A", "Dun Morogh", "Marryk Nurribit", 28.7, 66.4 },
         { "H", "Tirisfal Glades", "Cain Firesong", 61.9, 52.4 },
@@ -77,7 +77,7 @@ ns.TRAINERS = {
         { "A", "Ironforge", "Fenthwick", 51.6, 15.2 },
     },
     HUNTER = {
-        { "H", "Durotar", "Jen\x27shan", 42.8, 69.3 },
+        { "H", "Durotar", "Jen'shan", 42.8, 69.3 },
         { "H", "Mulgore", "Lanka Farshot", 44.3, 75.7 },
         { "A", "Dun Morogh", "Thorgas Grimson", 29.2, 67.5 },
         { "A", "Teldrassil", "Ayanna Everstride", 58.7, 40.4 },
