@@ -22,7 +22,7 @@ local DEFAULT_CHAT_FRAME = DEFAULT_CHAT_FRAME
 local issecretvalue = issecretvalue
 
 ns.ADDON_NAME = ADDON_NAME
-ns.VERSION = "0.2.0"
+ns.VERSION = "0.2.1"
 ns.PRINT_PREFIX = "|cff6bd9ff[WoW Trainer List]|r "
 
 ns.DEFAULTS = {
@@ -110,18 +110,51 @@ function ns.GetNearestTrainer(key)
         if ok then curZone = string_lower(ns.SafeString(z) or "") end
     end
 
+    -- Get player's current map coords (0..100 scale) so we pick the physically closest trainer in-zone.
+    local px, py = nil, nil
+    if C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition then
+        local okM, mapID = pcall(C_Map.GetBestMapForUnit, "player")
+        mapID = okM and ns.SafeNumber(mapID) or nil
+        if mapID and mapID > 0 then
+            local okP, pos = pcall(C_Map.GetPlayerMapPosition, mapID, "player")
+            if okP and pos then
+                local okXY, x, y = pcall(function() return pos.x, pos.y end)
+                if okXY then
+                    local sx, sy = ns.SafeNumber(x), ns.SafeNumber(y)
+                    if sx and sy and (sx ~= 0 or sy ~= 0) then
+                        px = sx * 100
+                        py = sy * 100
+                    end
+                end
+            end
+        end
+    end
+
     local firstForFaction = nil
+    local bestInZone = nil
+    local bestDistSq = nil
     for i = 1, #list do
         local t = list[i]
         if t[1] == faction then
             if not firstForFaction then firstForFaction = t end
             if curZone ~= "" and string_lower(t[2]) == curZone then
-                return { zone = t[2], name = t[3], x = t[4], y = t[5] }
+                if px and py then
+                    local dx = t[4] - px
+                    local dy = t[5] - py
+                    local dSq = dx * dx + dy * dy
+                    if not bestDistSq or dSq < bestDistSq then
+                        bestDistSq = dSq
+                        bestInZone = t
+                    end
+                elseif not bestInZone then
+                    bestInZone = t
+                end
             end
         end
     end
-    if firstForFaction then
-        return { zone = firstForFaction[2], name = firstForFaction[3], x = firstForFaction[4], y = firstForFaction[5] }
+    local chosen = bestInZone or firstForFaction
+    if chosen then
+        return { zone = chosen[2], name = chosen[3], x = chosen[4], y = chosen[5] }
     end
     return nil
 end
