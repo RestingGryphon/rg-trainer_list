@@ -1,7 +1,7 @@
 ## Interface: 120100, 120105, 120107, 16001, 11508, 11509
-## Title: WoW Trainer List
+## Title: RG's Simple Trainer List
 ## Notes: Shows available class spell upgrades by level and profession trainer upgrades/rank thresholds for WoW Classic Forever.
-## Author: GreenBrickSoftware
+## Author: Resting Gryphon
 ## Version: 0.2.4
 ## IconTexture: Interface\Icons\INV_Misc_Book_11
 ## X-License: MIT

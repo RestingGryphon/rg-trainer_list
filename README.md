@@ -17,4 +17,4 @@ Lightweight addon for WoW Classic Forever (12.x Midnight) that shows available *
 
 ## License
 
-MIT — Copyright (c) 2026 GreenBrickSoftware
+MIT — Copyright (c) 2026 Resting Gryphon
