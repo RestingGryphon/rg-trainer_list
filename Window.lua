@@ -133,7 +133,22 @@ local function BuildSpellsView()
     end
     y = y - 4
 
-    idx, y = AddLine(idx, y, string_format("Available Now (Lv <= %d)  [%d]", playerLvl, #avail), 0.35, 0.92, 0.56, 12)
+    local totalCopper = 0
+    local anyEst = false
+    for i = 1, #avail do
+        local s = avail[i]
+        if s.cost and s.cost > 0 then
+            totalCopper = totalCopper + s.cost
+        else
+            totalCopper = totalCopper + (ns.EstimateSpellCost and ns.EstimateSpellCost(s.level) or 0)
+            anyEst = true
+        end
+    end
+    local totalStr = ""
+    if #avail > 0 and totalCopper > 0 then
+        totalStr = "  —  Total: " .. (anyEst and "~" or "") .. ns.FormatMoney(totalCopper)
+    end
+    idx, y = AddLine(idx, y, string_format("Available Now (Lv <= %d)  [%d]%s", playerLvl, #avail, totalStr), 0.35, 0.92, 0.56, 12)
     if #avail == 0 then
         idx, y = AddLine(idx, y, "  No spells listed at or below your current level.", 0.65, 0.65, 0.65, 11)
     else

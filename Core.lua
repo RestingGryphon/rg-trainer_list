@@ -22,7 +22,7 @@ local DEFAULT_CHAT_FRAME = DEFAULT_CHAT_FRAME
 local issecretvalue = issecretvalue
 
 ns.ADDON_NAME = ADDON_NAME
-ns.VERSION = "0.2.4"
+ns.VERSION = "0.2.5"
 ns.PRINT_PREFIX = "|cff6bd9ff[WoW Trainer List]|r "
 
 ns.DEFAULTS = {
@@ -262,6 +262,54 @@ function ns.IsSpellKnownInMap(knownMap, spellName, rankStr)
     -- No rank specified (passive/utility spell like Bloodrage, Tame Beast, Summon Voidwalker).
     return entry.any == true
 end
+
+function ns.GetAvailableSpellsSummary()
+    local classFile, _, playerLvl = ns.GetPlayerClassAndLevel()
+    local trained = ns.db and ns.db.trainedClassSpells and ns.db.trainedClassSpells[classFile]
+    local fromLive = (trained and #trained > 0) and true or false
+    local knownMap = ns.BuildKnownSpellMap and ns.BuildKnownSpellMap() or nil
+    local count = 0
+    local totalCopper = 0
+    local hasEstimated = false
+
+    if fromLive then
+        for i = 1, #trained do
+            local e = trained[i]
+            if e and (e.level or 999) <= playerLvl then
+                local alreadyKnown = knownMap and ns.IsSpellKnownInMap(knownMap, e.name, e.rank or "")
+                if not alreadyKnown then
+                    count = count + 1
+                    local c = e.cost or 0
+                    if c > 0 then
+                        totalCopper = totalCopper + c
+                    else
+                        totalCopper = totalCopper + ns.EstimateSpellCost(e.level)
+                        hasEstimated = true
+                    end
+                end
+            end
+        end
+    else
+        local base = ns.CLASS_SPELLS and ns.CLASS_SPELLS[classFile] or {}
+        for i = 1, #base do
+            local e = base[i]
+            if e and (e[1] or 999) <= playerLvl then
+                local alreadyKnown = knownMap and ns.IsSpellKnownInMap(knownMap, e[2], e[3] or "")
+                if not alreadyKnown then
+                    count = count + 1
+                    totalCopper = totalCopper + ns.EstimateSpellCost(e[1])
+                    hasEstimated = true
+                end
+            end
+        end
+    end
+    return count, totalCopper, hasEstimated, fromLive
+end
+
+_G.RGTrainerListAPI = {
+    GetAvailableSummary = ns.GetAvailableSpellsSummary,
+    FormatMoney = function(c) return ns.FormatMoney(c) end,
+}
 
 function ns.FormatMoney(copper)
     copper = ns.SafeNumber(copper)
