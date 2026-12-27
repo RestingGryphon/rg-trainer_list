@@ -324,7 +324,7 @@ function Window.Init()
     titleText:SetFont("Fonts\\FRIZQT__.TTF", 13, "OUTLINE")
     titleText:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -10)
     titleText:SetTextColor(0.42, 0.85, 1.0, 1)
-    titleText:SetText("WoW Trainer List")
+    titleText:SetText("RG's Simple Trainer List")
 
     local closeBtn = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
     closeBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -2, -2)

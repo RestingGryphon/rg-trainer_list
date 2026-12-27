@@ -22,7 +22,7 @@ local DEFAULT_CHAT_FRAME = DEFAULT_CHAT_FRAME
 local issecretvalue = issecretvalue
 
 ns.ADDON_NAME = ADDON_NAME
-ns.VERSION = "0.2.5"
+ns.VERSION = "0.2.6"
 ns.PRINT_PREFIX = "|cff6bd9ff[WoW Trainer List]|r "
 
 ns.DEFAULTS = {
@@ -185,6 +185,7 @@ end
 -- a table: [lowerSpellName] = { maxRank = number, exact = { [lowerRank] = true }, any = true }
 function ns.BuildKnownSpellMap()
     local known = {}
+    local totalFound = 0
     local function add(name, subName)
         name = ns.SafeString(name)
         if not name or name == "" then return end
@@ -193,6 +194,7 @@ function ns.BuildKnownSpellMap()
         if not entry then
             entry = { maxRank = 0, exact = {}, any = true }
             known[key] = entry
+            totalFound = totalFound + 1
         end
         local sub = ns.SafeString(subName) or ""
         local subKey = string_lower(sub)
@@ -205,7 +207,26 @@ function ns.BuildKnownSpellMap()
         end
     end
 
-    if C_SpellBook and C_SpellBook.GetNumSpellBookSkillLines and C_SpellBook.GetSpellBookSkillLineInfo and C_SpellBook.GetSpellBookItemName then
+    local function addFlyout(flyoutID)
+        if not flyoutID or not GetFlyoutInfo or not GetFlyoutSlotInfo then return end
+        local okF, flyoutName, _, numSlots = pcall(GetFlyoutInfo, flyoutID)
+        if not okF then return end
+        if flyoutName then add(flyoutName, "") end
+        numSlots = ns.SafeNumber(numSlots) or 0
+        for s = 1, numSlots do
+            local okS, spellID, _, isKnown, slotName = pcall(GetFlyoutSlotInfo, flyoutID, s)
+            if okS and isKnown then
+                add(slotName, "")
+                if spellID and C_Spell and C_Spell.GetSpellName then
+                    local okN, nm = pcall(C_Spell.GetSpellName, spellID)
+                    if okN then add(nm, "") end
+                end
+            end
+        end
+    end
+
+    -- 1. Modern 12.x C_SpellBook API (reads name, subName, itemType, AND flyouts).
+    if C_SpellBook and C_SpellBook.GetNumSpellBookSkillLines and C_SpellBook.GetSpellBookSkillLineInfo then
         local bank = (Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player) or 0
         local okN, numLines = pcall(C_SpellBook.GetNumSpellBookSkillLines)
         if okN then
@@ -216,15 +237,36 @@ function ns.BuildKnownSpellMap()
                     local offset = ns.SafeNumber(info.itemIndexOffset) or 0
                     local count = ns.SafeNumber(info.numSpellBookItems) or 0
                     for slot = offset + 1, offset + count do
-                        local okS, name, subName = pcall(C_SpellBook.GetSpellBookItemName, slot, bank)
-                        if okS then
+                        local name, subName = nil, nil
+                        if C_SpellBook.GetSpellBookItemName then
+                            local okS, n, sn = pcall(C_SpellBook.GetSpellBookItemName, slot, bank)
+                            if okS then name, subName = n, sn end
+                        end
+                        if C_SpellBook.GetSpellBookItemInfo then
+                            local okI, itemInfo = pcall(C_SpellBook.GetSpellBookItemInfo, slot, bank)
+                            if okI and type(itemInfo) == "table" then
+                                if not name then name = itemInfo.name end
+                                if not subName then subName = itemInfo.subName end
+                                -- Handle Flyouts (e.g. Call Pet!)
+                                local flyoutEnum = Enum and Enum.SpellBookItemType and Enum.SpellBookItemType.Flyout
+                                if (flyoutEnum and itemInfo.itemType == flyoutEnum) or itemInfo.actionID then
+                                    if flyoutEnum and itemInfo.itemType == flyoutEnum and itemInfo.actionID then
+                                        addFlyout(itemInfo.actionID)
+                                    end
+                                end
+                            end
+                        end
+                        if name then
                             add(name, subName)
                         end
                     end
                 end
             end
         end
-    elseif GetNumSpellTabs and GetSpellTabInfo and GetSpellBookItemName then
+    end
+
+    -- 2. Classic fallback if C_SpellBook returned 0 spells!
+    if totalFound == 0 and GetNumSpellTabs and GetSpellTabInfo and GetSpellBookItemName then
         local bookType = BOOKTYPE_SPELL or "spell"
         local okT, numTabs = pcall(GetNumSpellTabs)
         if okT then
@@ -248,19 +290,42 @@ function ns.BuildKnownSpellMap()
 end
 
 function ns.IsSpellKnownInMap(knownMap, spellName, rankStr)
-    if not knownMap or not spellName then return false end
-    local entry = knownMap[string_lower(spellName)]
-    if not entry then return false end
-    local reqRank = ParseRankNumber(rankStr)
-    if reqRank then
-        -- Already know this rank or a higher rank!
-        if entry.maxRank >= reqRank then
-            return true
+    if not spellName then return false end
+    local entry = knownMap and knownMap[string_lower(spellName)]
+    if entry then
+        local reqRank = ParseRankNumber(rankStr)
+        if reqRank then
+            -- Already know this rank or a higher rank, OR classic client flattened ranks with no subName!
+            if entry.maxRank >= reqRank then
+                return true
+            end
+            if entry.exact[string_lower(rankStr)] == true then
+                return true
+            end
+            -- On 12.x Classic Forever, some ranked spells appear in the spellbook with blank subName once learned.
+            if entry.maxRank == 0 and reqRank == 1 then
+                return true
+            end
+        else
+            return entry.any == true
         end
-        return entry.exact[string_lower(rankStr)] == true
     end
-    -- No rank specified (passive/utility spell like Bloodrage, Tame Beast, Summon Voidwalker).
-    return entry.any == true
+    -- Live fallback for utility/pet spells (e.g. Call Pet, Aspect of the Cheetah, Flare).
+    if not rankStr or rankStr == "" then
+        local getID = C_Spell and C_Spell.GetSpellIDForSpellIdentifier
+        local isKnownFn = (C_SpellBook and C_SpellBook.IsSpellKnown) or IsSpellKnown or IsPlayerSpell
+        if getID and isKnownFn then
+            local okID, spellID = pcall(getID, spellName)
+            spellID = okID and ns.SafeNumber(spellID) or nil
+            if spellID then
+                local okK, known = pcall(isKnownFn, spellID)
+                if okK and not ns.IsSecret(known) and known == true then
+                    return true
+                end
+            end
+        end
+    end
+    return false
 end
 
 function ns.GetAvailableSpellsSummary()
@@ -389,8 +454,15 @@ SlashCmdList["WOWTRAINERLIST"] = function(msg)
     elseif cmd == "reset" then
         if ns.Window and ns.Window.ResetPosition then ns.Window.ResetPosition() end
         ns.Print("Window position reset.")
+    elseif cmd == "debug" then
+        local km = ns.BuildKnownSpellMap()
+        local cnt = 0
+        for _ in pairs(km) do cnt = cnt + 1 end
+        local cp = km["call pet"]
+        local wc = km["wing clip"]
+        ns.Print(string_format("v%s | knownSpells=%d | callPet=%s | wingClip=%s", ns.VERSION, cnt, tostring(cp ~= nil), tostring(wc and wc.maxRank or "nil")))
     elseif cmd == "help" then
-        ns.Print("Commands: /wt (toggle), /wt spells, /wt profs, /wt reset")
+        ns.Print("Commands: /wt (toggle), /wt spells, /wt profs, /wt reset, /wt debug")
     else
         if ns.Window and ns.Window.Toggle then ns.Window.Toggle() end
     end
