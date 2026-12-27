@@ -23,7 +23,7 @@ local issecretvalue = issecretvalue
 
 ns.ADDON_NAME = ADDON_NAME
 ns.VERSION = "0.2.6"
-ns.PRINT_PREFIX = "|cff6bd9ff[WoW Trainer List]|r "
+ns.PRINT_PREFIX = "|cff6bd9ff[RG's Simple Trainer List]|r "
 
 ns.DEFAULTS = {
     point = "CENTER",

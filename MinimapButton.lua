@@ -122,7 +122,7 @@ function MinimapButton.Init()
         if not GameTooltip then return end
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:ClearLines()
-        GameTooltip:AddLine("WoW Trainer List", 0.42, 0.85, 1.0)
+        GameTooltip:AddLine("RG's Simple Trainer List", 0.42, 0.85, 1.0)
         local n = CountAvailableSpells()
         GameTooltip:AddDoubleLine("Class Spells (<= cur lvl)", string_format("%d", n), 0.78, 0.78, 0.78, 1, 1, 1)
         GameTooltip:AddLine(" ")
