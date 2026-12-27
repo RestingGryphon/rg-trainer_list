@@ -22,7 +22,7 @@ local DEFAULT_CHAT_FRAME = DEFAULT_CHAT_FRAME
 local issecretvalue = issecretvalue
 
 ns.ADDON_NAME = ADDON_NAME
-ns.VERSION = "0.2.6"
+ns.VERSION = "0.2.7"
 ns.PRINT_PREFIX = "|cff6bd9ff[RG's Simple Trainer List]|r "
 
 ns.DEFAULTS = {
@@ -505,11 +505,18 @@ evFrame:SetScript("OnEvent", function(_, event, arg1)
             ns.Window.Refresh()
         end
     elseif event == "TRAINER_SHOW" or event == "TRAINER_UPDATE" then
-        if ns.Scanner and ns.Scanner.ScanTrainer then
-            ns.Scanner.ScanTrainer()
+        local function doScan()
+            if ns.Scanner and ns.Scanner.ScanTrainer then
+                ns.Scanner.ScanTrainer()
+            end
+            if ns.Window and ns.Window.Refresh then
+                ns.Window.Refresh()
+            end
         end
-        if ns.Window and ns.Window.Refresh then
-            ns.Window.Refresh()
+        doScan()
+        if event == "TRAINER_SHOW" and C_Timer and C_Timer.After then
+            C_Timer.After(0.20, doScan)
+            C_Timer.After(0.60, doScan)
         end
     end
 end)
