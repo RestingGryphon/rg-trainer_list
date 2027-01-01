@@ -2,6 +2,9 @@ local _, ns = ...
 
 local pcall = pcall
 local type = type
+local pairs = pairs
+local string_lower = string.lower
+local string_format = string.format
 local table_sort = table.sort
 
 local IsTradeskillTrainer = IsTradeskillTrainer
@@ -10,9 +13,42 @@ local GetTrainerServiceInfo = GetTrainerServiceInfo
 local GetTrainerServiceCost = GetTrainerServiceCost
 local GetTrainerServiceLevelReq = GetTrainerServiceLevelReq
 local GetTrainerServiceSkillReq = GetTrainerServiceSkillReq
+local GetTrainerServiceSkillLine = GetTrainerServiceSkillLine
 
 local Scanner = {}
 ns.Scanner = Scanner
+
+local KNOWN_PROFS = {
+    ["alchemy"] = "Alchemy",
+    ["blacksmithing"] = "Blacksmithing",
+    ["cooking"] = "Cooking",
+    ["enchanting"] = "Enchanting",
+    ["engineering"] = "Engineering",
+    ["first aid"] = "First Aid",
+    ["fishing"] = "Fishing",
+    ["herbalism"] = "Herbalism",
+    ["leatherworking"] = "Leatherworking",
+    ["mining"] = "Mining",
+    ["skinning"] = "Skinning",
+    ["tailoring"] = "Tailoring",
+}
+
+local function BuildKnownProfMap()
+    local map = {}
+    for k, v in pairs(KNOWN_PROFS) do
+        map[k] = v
+    end
+    local playerProfs = Scanner.GetPlayerProfessions()
+    for i = 1, #playerProfs do
+        local name = playerProfs[i].name
+        if name and name ~= "" then
+            map[string_lower(name)] = name
+        end
+    end
+    return map
+end
+
+local lastProfCacheSig = {}
 
 function Scanner.ScanTrainer()
     if not ns.db or not GetNumTrainerServices or not GetTrainerServiceInfo then
@@ -31,9 +67,11 @@ function Scanner.ScanTrainer()
         end
     end
 
-    local curCat = isTrade and "Profession" or "Class"
+    local profMap = BuildKnownProfMap()
+    local curCat = nil
     local classEntries = {}
     local profBuckets = {}
+    local sawAnyProf = isTrade
 
     for i = 1, num do
         local okI, name, rank, category = pcall(GetTrainerServiceInfo, i)
@@ -51,20 +89,43 @@ function Scanner.ScanTrainer()
                     local okC, c = pcall(GetTrainerServiceCost, i)
                     if okC then cost = ns.SafeNumber(c) or 0 end
                 end
-                if isTrade then
-                    local skillName, skillReq = nil, 0
-                    if GetTrainerServiceSkillReq then
-                        local okS, sn, sr = pcall(GetTrainerServiceSkillReq, i)
-                        if okS then
-                            skillName = ns.SafeString(sn)
-                            skillReq = ns.SafeNumber(sr) or 0
+
+                local skillName, skillReq = nil, 0
+                if GetTrainerServiceSkillReq then
+                    local okS, sn, sr = pcall(GetTrainerServiceSkillReq, i)
+                    if okS then
+                        skillName = ns.SafeString(sn)
+                        skillReq = ns.SafeNumber(sr) or 0
+                    end
+                end
+                if (not skillName or skillName == "") and GetTrainerServiceSkillLine then
+                    local okSL, sl = pcall(GetTrainerServiceSkillLine, i)
+                    if okSL then
+                        local safeSL = ns.SafeString(sl)
+                        if safeSL and safeSL ~= "" then
+                            skillName = safeSL
                         end
                     end
-                    local bucketKey = skillName or curCat or "Profession"
-                    if not profBuckets[bucketKey] then
-                        profBuckets[bucketKey] = {}
+                end
+
+                local canonicalProf = nil
+                if skillName and skillName ~= "" then
+                    canonicalProf = profMap[string_lower(skillName)]
+                    if not canonicalProf and isTrade then
+                        canonicalProf = skillName
                     end
-                    local list = profBuckets[bucketKey]
+                end
+                if not canonicalProf and isTrade and curCat and profMap[string_lower(curCat)] then
+                    canonicalProf = profMap[string_lower(curCat)]
+                end
+
+                if canonicalProf then
+                    sawAnyProf = true
+                    local list = profBuckets[canonicalProf]
+                    if not list then
+                        list = {}
+                        profBuckets[canonicalProf] = list
+                    end
                     list[#list + 1] = {
                         name = name,
                         rank = rank,
@@ -72,7 +133,7 @@ function Scanner.ScanTrainer()
                         cost = cost,
                         status = category,
                     }
-                else
+                elseif not isTrade then
                     local lvlReq = 0
                     if GetTrainerServiceLevelReq then
                         local okL, l = pcall(GetTrainerServiceLevelReq, i)
@@ -90,15 +151,24 @@ function Scanner.ScanTrainer()
         end
     end
 
-    if isTrade then
+    if sawAnyProf then
         for profName, entries in pairs(profBuckets) do
             table_sort(entries, function(a, b)
                 if a.reqSkill ~= b.reqSkill then return a.reqSkill < b.reqSkill end
                 return a.name < b.name
             end)
             ns.db.professions[profName] = entries
+            local sig = profName .. ":" .. #entries
+            if lastProfCacheSig[profName] ~= sig then
+                lastProfCacheSig[profName] = sig
+                if ns.Print then
+                    ns.Print(string_format("Cached %d %s recipe(s).", #entries, profName))
+                end
+            end
         end
-    elseif #classEntries > 0 then
+    end
+
+    if (not sawAnyProf) and #classEntries > 0 then
         local classFile = ns.GetPlayerClassAndLevel()
         table_sort(classEntries, function(a, b)
             if a.level ~= b.level then return a.level < b.level end

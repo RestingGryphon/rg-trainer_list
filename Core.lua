@@ -22,7 +22,7 @@ local DEFAULT_CHAT_FRAME = DEFAULT_CHAT_FRAME
 local issecretvalue = issecretvalue
 
 ns.ADDON_NAME = ADDON_NAME
-ns.VERSION = "0.2.7"
+ns.VERSION = "0.2.8"
 ns.PRINT_PREFIX = "|cff6bd9ff[RG's Simple Trainer List]|r "
 
 ns.DEFAULTS = {
