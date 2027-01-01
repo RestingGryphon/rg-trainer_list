@@ -22,7 +22,7 @@ local DEFAULT_CHAT_FRAME = DEFAULT_CHAT_FRAME
 local issecretvalue = issecretvalue
 
 ns.ADDON_NAME = ADDON_NAME
-ns.VERSION = "0.2.8"
+ns.VERSION = "0.2.9"
 ns.PRINT_PREFIX = "|cff6bd9ff[RG's Simple Trainer List]|r "
 
 ns.DEFAULTS = {
@@ -448,6 +448,11 @@ SlashCmdList["WOWTRAINERLIST"] = function(msg)
     if cmd == "spells" then
         ns.db.activeTab = "spells"
         if ns.Window and ns.Window.Show then ns.Window.Show() end
+    elseif cmd == "debug" then
+        if ns.Scanner and ns.Scanner.PrintDebug then
+            ns.Scanner.PrintDebug()
+        end
+        return
     elseif cmd == "profs" or cmd == "prof" or cmd == "professions" then
         ns.db.activeTab = "profs"
         if ns.Window and ns.Window.Show then ns.Window.Show() end
