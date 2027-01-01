@@ -22,7 +22,7 @@ local DEFAULT_CHAT_FRAME = DEFAULT_CHAT_FRAME
 local issecretvalue = issecretvalue
 
 ns.ADDON_NAME = ADDON_NAME
-ns.VERSION = "0.2.11"
+ns.VERSION = "0.2.12"
 ns.PRINT_PREFIX = "|cff6bd9ff[RG's Simple Trainer List]|r "
 
 ns.DEFAULTS = {
@@ -424,6 +424,12 @@ function ns.InitDB()
     end
     if type(db.professions) ~= "table" then
         db.professions = {} -- [profName] = { { name, reqSkill, cost, status, category }, ... }
+    end
+    if type(db.collapsedProfs) ~= "table" then
+        db.collapsedProfs = {}
+    end
+    if db.showAllProfRecipes == nil then
+        db.showAllProfRecipes = false
     end
     ns.db = db
 end

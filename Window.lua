@@ -19,6 +19,8 @@ local profsTab = nil
 local scrollChild = nil
 local rows = {}
 local goButtons = {}
+local headerButtons = {}
+local showAllCheck = nil
 
 local function GetRow(index)
     local fs = rows[index]
@@ -55,6 +57,28 @@ local function GetGoButton(index)
     end)
     goButtons[index] = btn
     return btn
+end
+
+local function GetHeaderButton(index)
+    local btn = headerButtons[index]
+    if btn then return btn end
+    btn = CreateFrame("Button", nil, scrollChild)
+    btn:SetSize(305, 16)
+    btn:SetScript("OnClick", function(self)
+        if self.profName and ns.db then
+            if type(ns.db.collapsedProfs) ~= "table" then ns.db.collapsedProfs = {} end
+            ns.db.collapsedProfs[self.profName] = not ns.db.collapsedProfs[self.profName]
+            Window.Refresh()
+        end
+    end)
+    headerButtons[index] = btn
+    return btn
+end
+
+local function HideHeaderButtons(fromIdx)
+    for i = fromIdx, #headerButtons do
+        headerButtons[i]:Hide()
+    end
 end
 
 local function HideGoButtons(fromIdx)
@@ -179,15 +203,19 @@ local function BuildSpellsView()
 
     HideRows(idx + 1)
     HideGoButtons(gIdx + 1)
+    HideHeaderButtons(1)
     scrollChild:SetHeight(math_max(280, -y + 12))
 end
 
 local function BuildProfsView()
     local profs = (ns.Scanner and ns.Scanner.GetPlayerProfessions and ns.Scanner.GetPlayerProfessions()) or {}
-    local idx, y, gIdx = 0, -6, 0
+    local idx, y, gIdx, hIdx = 0, -6, 0, 0
+    local showAll = ns.db and ns.db.showAllProfRecipes == true
+    local collapsedMap = (ns.db and type(ns.db.collapsedProfs) == "table") and ns.db.collapsedProfs or {}
 
     if #profs == 0 then
         HideGoButtons(1)
+        HideHeaderButtons(1)
         idx, y = AddLine(idx, y, "No professions or secondary skills learned yet.", 0.72, 0.72, 0.72, 11)
         HideRows(idx + 1)
         scrollChild:SetHeight(280)
@@ -196,53 +224,71 @@ local function BuildProfsView()
 
     for i = 1, #profs do
         local p = profs[i]
-        idx, y = AddLine(idx, y, string_format("%s  (%d / %d)", p.name, p.rank, p.maxRank), 0.45, 0.85, 1.0, 12)
+        local isCollapsed = collapsedMap[p.name] == true
+        local prefix = isCollapsed and "[+] " or "[-] "
+        local headerY = y
+        idx, y = AddLine(idx, y, string_format("%s%s  (%d / %d)", prefix, p.name, p.rank, p.maxRank), 0.45, 0.85, 1.0, 12)
+        hIdx = hIdx + 1
+        local hb = GetHeaderButton(hIdx)
+        hb.profName = p.name
+        hb:ClearAllPoints()
+        hb:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 2, headerY)
+        hb:Show()
+
         local nearest = ns.GetNearestTrainer and ns.GetNearestTrainer(p.name)
         if nearest then
             gIdx = gIdx + 1
             local gb = GetGoButton(gIdx)
             gb.trainer = nearest
             gb:ClearAllPoints()
-            gb:SetPoint("TOPRIGHT", scrollChild, "TOPRIGHT", -4, y + 16)
+            gb:SetPoint("TOPRIGHT", scrollChild, "TOPRIGHT", -4, headerY)
             gb:Show()
-            idx, y = AddLine(idx, y, string_format("  Trainer: %s (%s %.1f, %.1f)", nearest.name, nearest.zone, nearest.x, nearest.y), 0.62, 0.78, 0.86, 10)
-        end
-
-        -- Check profession tier upgrade eligibility.
-        local tiers = ns.PROFESSION_TIERS or {}
-        for ti = 1, #tiers do
-            local t = tiers[ti]
-            if p.maxRank <= t.cap and p.rank >= t.req then
-                idx, y = AddLine(idx, y, string_format("  -> Eligible for %s (%d max) at trainer!", t.next, t.nextCap), 0.35, 0.95, 0.50, 11)
+            if not isCollapsed then
+                idx, y = AddLine(idx, y, string_format("  Trainer: %s (%s %.1f, %.1f)", nearest.name, nearest.zone, nearest.x, nearest.y), 0.62, 0.78, 0.86, 10)
             end
         end
 
-        -- Show cached trainer recipes for this profession.
-        local cached = ns.db and ns.db.professions and ns.db.professions[p.name]
-        if cached and #cached > 0 then
-            local shown = 0
-            for ci = 1, #cached do
-                local r = cached[ci]
-                if r.status == "available" or r.reqSkill <= math_max(p.maxRank or 0, (p.rank or 0) + 50) then
-                    local color = (r.status == "available") and { 0.95, 0.95, 0.95 } or { 0.68, 0.68, 0.68 }
-                    local tag = (r.status == "available") and " [Ready]" or ""
-                    local costStr = (r.cost and r.cost > 0) and ("  " .. ns.FormatMoney(r.cost)) or ""
-                    idx, y = AddLine(idx, y, string_format("  [%d] %s%s%s", r.reqSkill or 0, r.name, tag, costStr), color[1], color[2], color[3], 11)
-                    shown = shown + 1
-                    if shown >= 15 then break end
+        if not isCollapsed then
+            local tiers = ns.PROFESSION_TIERS or {}
+            for ti = 1, #tiers do
+                local t = tiers[ti]
+                if p.maxRank <= t.cap and p.rank >= t.req then
+                    idx, y = AddLine(idx, y, string_format("  -> Eligible for %s (%d max) at trainer!", t.next, t.nextCap), 0.35, 0.95, 0.50, 11)
                 end
             end
-            if shown == 0 then
-                idx, y = AddLine(idx, y, "  No nearby trainer recipes cached yet.", 0.62, 0.62, 0.62, 10)
+
+            local cached = ns.db and ns.db.professions and ns.db.professions[p.name]
+            if cached and #cached > 0 then
+                local shown = 0
+                local hiddenCount = 0
+                for ci = 1, #cached do
+                    local r = cached[ci]
+                    local inRange = showAll or (r.status == "available") or ((r.reqSkill or 0) <= ((p.rank or 0) + 25))
+                    if inRange then
+                        local color = (r.status == "available") and { 0.95, 0.95, 0.95 } or { 0.68, 0.68, 0.68 }
+                        local tag = (r.status == "available") and " [Ready]" or ""
+                        local costStr = (r.cost and r.cost > 0) and ("  " .. ns.FormatMoney(r.cost)) or ""
+                        idx, y = AddLine(idx, y, string_format("  [%d] %s%s%s", r.reqSkill or 0, r.name, tag, costStr), color[1], color[2], color[3], 11)
+                        shown = shown + 1
+                    else
+                        hiddenCount = hiddenCount + 1
+                    end
+                end
+                if shown == 0 and hiddenCount > 0 then
+                    idx, y = AddLine(idx, y, string_format("  %d cached beyond +25 skill. Check Show all above.", hiddenCount), 0.62, 0.62, 0.62, 10)
+                elseif hiddenCount > 0 then
+                    idx, y = AddLine(idx, y, string_format("  ...and %d more beyond +25 skill (check Show all above).", hiddenCount), 0.56, 0.56, 0.56, 10)
+                end
+            else
+                idx, y = AddLine(idx, y, "  Visit a " .. p.name .. " trainer to cache available recipes.", 0.62, 0.62, 0.62, 10)
             end
-        else
-            idx, y = AddLine(idx, y, "  Visit a " .. p.name .. " trainer to cache available recipes.", 0.62, 0.62, 0.62, 10)
         end
         y = y - 6
     end
 
     HideRows(idx + 1)
     HideGoButtons(gIdx + 1)
+    HideHeaderButtons(hIdx + 1)
     scrollChild:SetHeight(math_max(280, -y + 12))
 end
 
@@ -252,10 +298,15 @@ function Window.Refresh()
     if tab == "profs" then
         spellsTab:SetAlpha(0.65)
         profsTab:SetAlpha(1.0)
+        if showAllCheck then
+            showAllCheck:SetChecked(ns.db and ns.db.showAllProfRecipes == true)
+            showAllCheck:Show()
+        end
         BuildProfsView()
     else
         spellsTab:SetAlpha(1.0)
         profsTab:SetAlpha(0.65)
+        if showAllCheck then showAllCheck:Hide() end
         BuildSpellsView()
     end
 end
@@ -358,6 +409,23 @@ function Window.Init()
     pLabel:SetFont("Fonts\\FRIZQT__.TTF", 11, "OUTLINE")
     pLabel:SetPoint("CENTER")
     pLabel:SetText("Professions")
+
+    showAllCheck = CreateFrame("CheckButton", "WoWTrainerListShowAllCheck", frame, "UICheckButtonTemplate")
+    showAllCheck:SetSize(22, 22)
+    showAllCheck:SetPoint("LEFT", profsTab, "RIGHT", 10, 0)
+    local chkLbl = showAllCheck:CreateFontString(nil, "OVERLAY")
+    chkLbl:SetFont("Fonts\\FRIZQT__.TTF", 10, "OUTLINE")
+    chkLbl:SetPoint("LEFT", showAllCheck, "RIGHT", 1, 0)
+    chkLbl:SetTextColor(0.85, 0.85, 0.85, 1)
+    chkLbl:SetText("Show all (+25)")
+    showAllCheck:SetChecked(db.showAllProfRecipes == true)
+    showAllCheck:SetScript("OnClick", function(self)
+        if ns.db then
+            ns.db.showAllProfRecipes = self:GetChecked() and true or false
+        end
+        Window.Refresh()
+    end)
+    showAllCheck:Hide()
     profsTab:SetScript("OnClick", function()
         if ns.db then ns.db.activeTab = "profs" end
         Window.Refresh()
