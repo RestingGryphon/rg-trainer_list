@@ -97,11 +97,20 @@ function Scanner.ScanTrainer()
     local sawAnyProf = isTrade or (npcProf ~= nil)
 
     for i = 1, num do
-        local okI, name, rank, category = pcall(GetTrainerServiceInfo, i)
+        local okI, name, r2, r3 = pcall(GetTrainerServiceInfo, i)
         if okI then
             name = ns.SafeString(name)
-            rank = ns.SafeString(rank) or ""
-            category = ns.SafeString(category) or ""
+            local s2 = ns.SafeString(r2) or ""
+            local s3 = ns.SafeString(r3) or ""
+            local rank, category = "", ""
+            -- WoW 12.x returns (name, category, iconFileID); older Classic returns (name, rank, category).
+            if s2 == "available" or s2 == "unavailable" or s2 == "used" or s2 == "header" then
+                category = s2
+                rank = ""
+            else
+                rank = s2
+                category = s3
+            end
             if category == "header" then
                 if name and name ~= "" then
                     curCat = name
