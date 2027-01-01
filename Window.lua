@@ -223,7 +223,7 @@ local function BuildProfsView()
             local shown = 0
             for ci = 1, #cached do
                 local r = cached[ci]
-                if r.status == "available" or r.reqSkill <= (p.rank + 25) then
+                if r.status == "available" or r.reqSkill <= math_max(p.maxRank or 0, (p.rank or 0) + 50) then
                     local color = (r.status == "available") and { 0.95, 0.95, 0.95 } or { 0.68, 0.68, 0.68 }
                     local tag = (r.status == "available") and " [Ready]" or ""
                     local costStr = (r.cost and r.cost > 0) and ("  " .. ns.FormatMoney(r.cost)) or ""
